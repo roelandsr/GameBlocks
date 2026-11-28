@@ -9,9 +9,12 @@
   const MAX_PULL = 150;
   const POWER = 0.12; // snelheid per pixel dat je de katapult uittrekt (max ±18)
 
-  // Doorboren: per eenheid hout (0,78 cm) die de kogel doorboort, verliest hij zoveel snelheid.
-  // Hoger = sterkere forten.
-  const PIERCE_COST = 2.4;
+  // Levenspunten: elk blok heeft sterkte = oppervlakte in hokjes x PIERCE_COST
+  // (dun plankje 1x15 -> 11, breed blok 3x15 -> 34, kopse kant 1x3 -> 2).
+  // Is de kogel sneller dan de sterkte die het blok nog heeft, dan breekt het blok en vliegt
+  // de kogel trager verder. Anders blijft hij steken en raakt het blok beschadigd (barsten).
+  // Een breed blok breekt zo pas na een paar treffers.
+  const PIERCE_COST = 0.75;
   // Puin: een blok dat meer dan ~20° gekanteld is of meer dan 0,8 eenheid gezakt is,
   // verdwijnt aan het einde van de beurt. Zo wordt het geen hoop puin op de grond.
   const DEBRIS_ANGLE = 0.35;
@@ -88,7 +91,8 @@
             restitution: 0.02,
             density: 0.0012,
           });
-          body.gb = { w: r.w * up, h: r.h * up, seed: b.seed || 1 };
+          const hp = r.w * r.h * PIERCE_COST;
+          body.gb = { w: r.w * up, h: r.h * up, seed: b.seed || 1, hp, maxHp: hp };
           Composite.add(this.world, body);
         }
         const lr = GB.rectOf(fort.leader);
@@ -203,13 +207,12 @@
           this.leaderHit(body);
           return;
         }
-        // dikte van het hout langs de baan van de kogel (in eenheden)
         const v = pr.velocity, sp = Math.hypot(v.x, v.y) || 1;
-        const c = Math.cos(-body.angle), s = Math.sin(-body.angle);
-        const lx = Math.abs((v.x * c - v.y * s) / sp), ly = Math.abs((v.x * s + v.y * c) / sp);
-        const thick = Math.min(lx > 1e-3 ? body.gb.w / lx : Infinity, ly > 1e-3 ? body.gb.h / ly : Infinity) / this.up;
-        const newSp = sp - thick * PIERCE_COST;
+        const newSp = sp - body.gb.hp;
         if (newSp <= 0.5) {
+          // te zwak om erdoor te gaan: het blok raakt beschadigd
+          body.gb.hp -= sp * 0.7;
+          this.splinters(body, { x: -v.x, y: -v.y }, 0.25);
           // niet sterk genoeg: de kogel blijft in het blok steken en geeft het een duw
           const k = Math.min(1, (pr.mass / body.mass) * 0.4);
           Body.setVelocity(body, { x: body.velocity.x + v.x * k, y: body.velocity.y + v.y * k });
@@ -403,7 +406,7 @@
           ctx.save();
           ctx.translate(body.position.x, body.position.y);
           ctx.rotate(body.angle);
-          GB.drawWood(ctx, body.gb.w, body.gb.h, body.gb.seed);
+          GB.drawWood(ctx, body.gb.w, body.gb.h, body.gb.seed, { damage: 1 - body.gb.hp / body.gb.maxHp });
           ctx.restore();
         } else if (body.label === "leader") {
           ctx.save();

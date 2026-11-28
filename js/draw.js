@@ -43,6 +43,33 @@
     ctx.strokeStyle = opts.stroke || "#8a5d34";
     ctx.lineWidth = opts.lineWidth || 1.2;
     ctx.strokeRect(-w / 2, -h / 2, w, h);
+
+    // barsten bij schade (0 = heel, 1 = bijna kapot)
+    if (opts.damage > 0.02) {
+      const cr = rand(seed * 31 + 7);
+      const n = Math.ceil(opts.damage * 4);
+      const long = Math.max(w, h), short = Math.min(w, h);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-w / 2, -h / 2, w, h);
+      ctx.clip();
+      ctx.strokeStyle = "rgba(60, 35, 15, 0.85)";
+      ctx.lineWidth = Math.max(1, short * 0.08);
+      for (let i = 0; i < n; i++) {
+        // barst dwars over het blok, met een paar knikjes
+        const pos = (cr() - 0.5) * long * 0.8;
+        const steps = 4;
+        ctx.beginPath();
+        for (let k = 0; k <= steps; k++) {
+          const a = -short / 2 + (short * k) / steps;
+          const b = pos + (cr() - 0.5) * short * 0.9 * opts.damage + (k * long * 0.03 * (cr() - 0.5));
+          if (w >= h) k ? ctx.lineTo(b, a) : ctx.moveTo(b, a);
+          else k ? ctx.lineTo(a, b) : ctx.moveTo(a, b);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   };
 
   /** Teken een Lego-leider gecentreerd rond (0,0) in een kader w x h. */
