@@ -7,11 +7,11 @@
   const STEP = 1000 / 60;
   const GRAVITY_PER_STEP = 0.001 * STEP * STEP; // zo rekent Matter.js de zwaartekracht per stap
   const MAX_PULL = 150;
-  const POWER = 0.155;
+  const POWER = 0.12; // snelheid per pixel dat je de katapult uittrekt (max ±18)
 
   // Doorboren: per eenheid hout (0,78 cm) die de kogel doorboort, verliest hij zoveel snelheid.
   // Hoger = sterkere forten.
-  const PIERCE_COST = 1.4;
+  const PIERCE_COST = 2.4;
   // Puin: een blok dat meer dan ~20° gekanteld is of meer dan 0,8 eenheid gezakt is,
   // verdwijnt aan het einde van de beurt. Zo wordt het geen hoop puin op de grond.
   const DEBRIS_ANGLE = 0.35;
@@ -27,7 +27,7 @@
       this.ctx = canvas.getContext("2d");
       this.names = names;
       this.hooks = hooks || {};
-      this.forts = forts;
+      this.forts = forts.map((f) => GB.compactFort(f));
       this.turn = 0;
       this.shots = [0, 0];
       this.state = "settle";
@@ -42,6 +42,12 @@
       this.engine = Engine.create({ positionIterations: 10, velocityIterations: 8 });
       this.world = this.engine.world;
       this.buildWorld();
+      // De forten al even "neerzetten" vóór de spelers ze zien: rekenen tot alles stil ligt.
+      for (let i = 0; i < 300; i++) {
+        Engine.update(this.engine, STEP);
+        if (i > 20 && this.worldCalm()) break;
+      }
+      this.timer = 20;
 
       this.bindInput();
       this.last = performance.now();
@@ -278,7 +284,9 @@
     }
 
     worldCalm() {
-      return Composite.allBodies(this.world).every((b) => b.isStatic || b.label === "projectile" || b.speed < 0.4);
+      return Composite.allBodies(this.world).every(
+        (b) => b.isStatic || b.label === "projectile" || (b.speed < 0.25 && b.angularSpeed < 0.004)
+      );
     }
 
     burst(x, y) {
@@ -299,7 +307,10 @@
       this.particles = this.particles.filter((p) => p.life > 0);
 
       if (this.state === "settle") {
-        if (--this.timer <= 0) {
+        // wacht tot alles echt stil ligt (max 4 seconden) en onthoud dan pas hoe elk blok staat
+        this.timer--;
+        this.settleFrames = (this.settleFrames || 0) + 1;
+        if (this.timer <= 0 && (this.worldCalm() || this.settleFrames > 240)) {
           this.rememberBlocks();
           this.state = "aim";
           this.updateHud();

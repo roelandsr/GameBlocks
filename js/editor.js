@@ -30,6 +30,25 @@
     }
     fort.blocks = kept;
     GB.freeLeader(fort);
+    GB.compactFort(fort);
+    return fort;
+  };
+
+  /**
+   * Laat alles recht naar beneden zakken tot het op de grond of op een ander blok staat.
+   * De herkenning zet blokken soms een hokje te hoog; zo begint het spel zonder zwevende
+   * blokken die bij de start omvallen.
+   */
+  GB.compactFort = function (fort) {
+    const items = [...fort.blocks, fort.leader].map((it) => ({ it, r: rectOf(it) }));
+    items.sort((a, b) => a.r.y - b.r.y);
+    const placed = [];
+    for (const { it, r } of items) {
+      let y = 0;
+      for (const p of placed) if (p.x < r.x + r.w && r.x < p.x + p.w) y = Math.max(y, p.y + p.h);
+      it.y = y;
+      placed.push({ x: r.x, y, w: r.w, h: r.h });
+    }
     return fort;
   };
 

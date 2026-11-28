@@ -65,6 +65,9 @@ ook als de foto niet perfect is.
 - De natuurkunde (zwaartekracht, botsingen, wrijving, omvallende blokken) wordt berekend door
   de open-source bibliotheek [Matter.js](https://brm.io/matter-js/) (`lib/matter.min.js`).
 - Beide forten krijgen dezelfde schaal, zodat niemand een voordeel heeft.
+- Bij de start zakt elk blok recht naar beneden tot het op de grond of op een ander blok staat
+  (de herkenning zet blokken soms een hokje te hoog). Daarna rekent de computer even door tot
+  alles stil ligt, en pas dan begint het spel.
 - Sleep de steen in de katapult naar achteren. Hoe verder, hoe harder. De witte puntjes tonen
   het begin van de baan.
 - De kogel is een kleine knikker (± 1,2 cm). Hij **doorboort** blokken in plaats van ze weg te duwen:
@@ -73,7 +76,8 @@ ook als de foto niet perfect is.
   - Gaat hij erdoor, dan breekt het blok. Is hij te traag, dan blijft hij in het blok steken.
 - **Geen puinhoop:** aan het einde van elke beurt verdwijnen blokken die omgevallen
   (meer dan ±20° gekanteld) of naar beneden gevallen zijn. Zo raakt de leider nooit bedolven.
-  De instellingen `PIERCE_COST`, `DEBRIS_ANGLE` en `DEBRIS_DROP` staan bovenaan `js/game.js`.
+  De instellingen `POWER` (kracht van de katapult), `PIERCE_COST` (sterkte van het hout),
+  `DEBRIS_ANGLE` en `DEBRIS_DROP` staan bovenaan `js/game.js`.
 - Het spel stopt zodra de kogel een leider raakt.
 
 ## Bestanden
