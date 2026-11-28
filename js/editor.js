@@ -84,15 +84,6 @@
       this.onChange();
     }
 
-    setPhotoFit(fort, u) {
-      // nieuwe herkenning met dezelfde foto
-      this.photo.u = u;
-      this.photo.ox = fort.ox;
-      this.photo.oy = fort.oy;
-      this.maskCanvas = null;
-      this.load(fort, this.photo, this.playerIdx);
-    }
-
     computeView() {
       let W = 20, H = 20;
       const items = [...this.fort.blocks, this.fort.leader];
@@ -215,7 +206,8 @@
 
       // foto of masker op de achtergrond, op dezelfde schaal als het raster
       if (this.photo && (this.showPhoto || this.showMask)) {
-        const p = this.photo, an = p.an;
+        // de bijgesneden foto: analyse-pixel (0,0) ligt op eenheid (-ox/u, oy/u)
+        const p = this.photo, an = p.an, c = an.crop;
         const x = this.sx(-p.ox / p.u), y = this.sy(p.oy / p.u);
         const w = (an.w / p.u) * k, h = (an.h / p.u) * k;
         ctx.save();
@@ -225,7 +217,7 @@
           ctx.drawImage(this.maskCanvas, x, y, w, h);
         } else {
           ctx.globalAlpha = 0.75;
-          ctx.drawImage(p.img, x, y, w, h);
+          ctx.drawImage(p.img, c.x, c.y, c.w, c.h, x, y, w, h);
         }
         ctx.restore();
       }

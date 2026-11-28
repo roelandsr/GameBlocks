@@ -64,48 +64,109 @@
     state.builder = player;
     $("build-title").textContent = `${state.names[player]}: maak je fort`;
     $("build-title").style.color = GB.PLAYER_COLORS[player];
-    $("photo-controls").hidden = true;
     $("photo-input").value = "";
     editor.showMask = false;
     $("show-mask").checked = false;
+    ph = null;
+    setPhase("edit");
+    $("photo-controls").hidden = true;
     editor.load({ blocks: [], leader: { x: 8, y: 0 } }, null, player);
     show("screen-build");
     setTool("select");
   }
 
   // ---------- Foto verwerken ----------
-  function analyzePhoto(img) {
-    let an;
+  // ph = { img, crop, prep, wood, leaderBox } — de foto waar we nu mee bezig zijn
+  let ph = null;
+  const photoTool = new GB.PhotoTool($("photo-canvas"));
+
+  /** phase: "edit" (blokken aanpassen) of een fotostap: "crop", "pick", "box" */
+  function setPhase(phase) {
+    const photoStep = phase !== "edit";
+    $("photo-canvas").hidden = !photoStep;
+    $("editor-canvas").hidden = photoStep;
+    $("photo-steps").hidden = !photoStep;
+    $("edit-controls").hidden = photoStep;
+    $("photo-controls").hidden = photoStep || !ph;
+    $("btn-build-done").disabled = photoStep;
+    $("btn-photo-next").hidden = phase !== "crop";
+    if (!photoStep) photoTool.mode = null;
+  }
+
+  function stepText(label, text) {
+    $("photo-step-label").textContent = label;
+    $("photo-instruction").textContent = text;
+  }
+
+  function startCrop() {
+    setPhase("crop");
+    stepText("Stap 1 van 2 – uitsnijden", "Sleep een kader rond je fort, met de leider erin. Zo weinig mogelijk achtergrond!");
+    photoTool.startCrop(ph.img, ph.crop);
+  }
+
+  $("btn-photo-next").onclick = () => {
+    const crop = photoTool.cropRect();
+    if (!crop) return;
     try {
-      an = GB.analyzeImage(img, parseFloat($("sens").value));
+      ph.prep = GB.prepareImage(ph.img, crop);
     } catch (err) {
       // bv. bij het openen via file:// mag de browser de pixels van de voorbeeldfoto niet lezen
       alert("Deze foto kan niet gelezen worden. Start de app via een webserver (zie README) of kies zelf een foto.");
       return;
     }
-    if (!an.bbox) {
-      alert("Ik vind geen houten blokken op deze foto. Probeer een foto met een lichtere achtergrond, of zet de gevoeligheid hoger.");
-    }
-    const fort = GB.cleanFort(GB.buildFort(an));
-    $("unit").value = fort.u.toFixed(2);
-    $("unit").max = Math.max(40, Math.ceil(fort.u * 2.5));
-    $("photo-controls").hidden = false;
-    editor.load(fort, { img, an, u: fort.u, ox: fort.ox, oy: fort.oy }, state.builder);
+    ph.crop = crop;
+    ph.leaderBox = null;
+    startPick();
+  };
+
+  function startPick() {
+    setPhase("pick");
+    stepText("Stap 2 van 2 – hout aanduiden", "Tik op een houten blok, op een plek waar het goed belicht is.");
+    photoTool.startPick(ph.img, ph.crop, (p) => {
+      const pr = ph.prep;
+      ph.wood = GB.sampleWood(pr, (p.x - ph.crop.x) * pr.scale, (p.y - ph.crop.y) * pr.scale);
+      // even tonen waar getikt werd, dan analyseren
+      setTimeout(() => runAnalysis(true), 250);
+    });
   }
 
-  function refit(auto) {
-    const p = editor.photo;
-    if (!p) return;
-    const an = GB.analyzeImage(p.img, parseFloat($("sens").value));
-    p.an = an;
-    const fort = GB.cleanFort(GB.buildFort(an, auto ? undefined : parseFloat($("unit").value)));
-    if (auto) $("unit").value = fort.u.toFixed(2);
-    editor.setPhotoFit(fort, fort.u);
+  function startBox(reason) {
+    setPhase("box");
+    stepText(reason || "Leider aanduiden", "Sleep een kader rond je Lego-leider, van hoofd tot voeten. Hij is het ijkpunt voor de grootte van de blokken.");
+    photoTool.startBox(ph.img, ph.crop, (r) => {
+      const s = ph.prep.scale, c = ph.crop;
+      ph.leaderBox = {
+        x0: Math.round((r.x - c.x) * s), y0: Math.round((r.y - c.y) * s),
+        x1: Math.round((r.x + r.w - c.x) * s), y1: Math.round((r.y + r.h - c.y) * s),
+      };
+      runAnalysis(false);
+    });
+  }
+
+  function runAnalysis(askLeader) {
+    const an = GB.analyzeImage(ph.prep, {
+      sensitivity: parseFloat($("sens").value),
+      wood: ph.wood,
+      leaderBox: ph.leaderBox,
+    });
+    if (!an.leader && askLeader) {
+      startBox("Leider niet gevonden");
+      return;
+    }
+    if (!an.bbox) {
+      alert("Ik vind geen hout op deze foto. Duid het hout opnieuw aan of zet de gevoeligheid hoger.");
+    }
+    const fort = GB.cleanFort(GB.buildFort(an));
+    setPhase("edit");
+    editor.load(fort, { img: ph.img, an, u: fort.u, ox: fort.ox, oy: fort.oy }, state.builder);
   }
 
   function loadImage(src) {
     const img = new Image();
-    img.onload = () => analyzePhoto(img);
+    img.onload = () => {
+      ph = { img, crop: null, prep: null, wood: null, leaderBox: null };
+      startCrop();
+    };
     img.onerror = () => alert("Deze afbeelding kon niet geladen worden.");
     img.src = src;
   }
@@ -116,16 +177,19 @@
   };
   $("btn-sample-photo").onclick = () => loadImage("assets/voorbeeld-fort.webp");
   $("btn-demo").onclick = () => {
-    $("photo-controls").hidden = true;
+    ph = null;
+    setPhase("edit");
     editor.load(GB.demoFort(), null, state.builder);
   };
   $("btn-clear").onclick = () => {
-    $("photo-controls").hidden = true;
+    ph = null;
+    setPhase("edit");
     editor.load({ blocks: [], leader: { x: 8, y: 0 } }, null, state.builder);
   };
-  $("sens").onchange = () => refit(false);
-  $("unit").oninput = () => refit(false);
-  $("btn-auto").onclick = () => refit(true);
+  $("sens").onchange = () => ph && ph.prep && runAnalysis(false);
+  $("btn-recrop").onclick = () => ph && startCrop();
+  $("btn-repick").onclick = () => ph && ph.prep && startPick();
+  $("btn-releader").onclick = () => ph && ph.prep && startBox();
 
   $("btn-build-done").onclick = () => {
     const fort = editor.fort;

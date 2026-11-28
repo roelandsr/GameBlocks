@@ -34,22 +34,23 @@ de foto niet lezen. Een eigen foto kiezen lukt wel.)
 
 Zie `js/detect.js`. In het kort:
 
-1. **Verkleinen.** De foto wordt verkleind tot max. 360 pixels, zodat de computer snel kan rekenen.
-2. **Kleuren herkennen.** Voor elke pixel bekijken we de kleur in *HSV*
-   (tint, verzadiging, helderheid):
-   - Hout = licht oranje-bruin (tint ±6°–30°, een beetje verzadigd).
-   - Lego = felle kleuren: rood, geel, blauw, groen (sterk verzadigd).
-3. **Ruis weghalen.** Kleine gaatjes worden opgevuld en losse puntjes weggegooid
-   (*morfologische bewerkingen*).
-4. **Fort en leider vinden.** Het grootste samenhangende stuk hout is het fort, het grootste
-   stuk "lego" is de leider.
-5. **Raster.** We leggen een raster over het fort. Eén hokje = **0,78 cm**, de dikte van een blok.
-   Een Kapla-blok is dan precies **1 × 3 × 15 hokjes**. Van voren zie je een blok dus als
-   3×15 (staand), 1×15 (staand op de smalle kant), 15×3 of 15×1 (liggend), of 3×1 / 1×3 (kopse kant).
+1. **Uitsnijden.** De speler sleept een kader rond het fort. Alles daarbuiten (tafel, muur,
+   laptop…) telt niet mee. Daarna wordt de foto verkleind zodat de computer snel kan rekenen.
+2. **Hout aanduiden.** De speler tikt één keer op een blok. De computer meet daar de kleur in
+   *HSV* (tint, verzadiging, helderheid). Zo leert hij welke kleur het hout op **deze** foto
+   heeft. Licht en camera zijn immers altijd anders. Pixels die op die kleur lijken, zijn hout.
+   Met de schuifregelaar "Gevoeligheid" kies je hoe streng hij is.
+3. **Leider vinden.** Lego is fel gekleurd (rood, geel, blauw, groen). Het grootste felgekleurde
+   stuk is de leider. Vindt de computer hem niet, dan sleept de speler er een kader rond.
+4. **Ruis weghalen.** Kleine gaatjes worden opgevuld en losse puntjes weggegooid
+   (*morfologische bewerkingen*). Het grootste stuk hout is het fort.
+5. **IJkpunt: het Lego-poppetje.** Een poppetje is altijd ±3,9 cm hoog. We leggen een raster
+   over het fort met hokjes van **0,78 cm**, de dikte van een blok. Het poppetje is dus 5 hokjes
+   hoog, en zo weet de computer hoe groot één hokje op de foto is. Een Kapla-blok is precies
+   **1 × 3 × 15 hokjes**. Van voren zie je een blok dus als 3×15 (staand), 1×15 (staand op de
+   smalle kant), 15×3 of 15×1 (liggend), of 3×1 / 1×3 (kopse kant).
 6. **Puzzelen.** Van onder naar boven legt de computer virtuele blokken op plaatsen waar hout is.
-7. **Beste schaal zoeken.** De computer weet niet hoe ver de camera stond. Hij probeert daarom
-   40 verschillende rastergroottes en kiest degene waarbij de blokken het best passen.
-   Het Lego-poppetje (± 4 cm hoog) helpt om in de juiste buurt te zoeken.
+   Hij schuift het raster een fractie van een hokje heen en weer en kiest de beste pasvorm.
 
 Met **"Toon wat de computer ziet"** zie je welke pixels als hout herkend worden.
 Dat is leuk om tijdens de spreekbeurt te tonen.
@@ -80,6 +81,7 @@ ook als de foto niet perfect is.
 | `index.html` | De drie schermen: start, fort maken, spel |
 | `css/style.css` | Opmaak |
 | `js/detect.js` | Foto → blokken (beeldherkenning) |
+| `js/phototool.js` | Foto uitsnijden, hout en leider aanduiden |
 | `js/editor.js` | Fort controleren en aanpassen |
 | `js/game.js` | Het katapultspel met natuurkunde |
 | `js/draw.js` | Tekenen van houten blokken en Lego-leiders |
@@ -94,5 +96,10 @@ ook als de foto niet perfect is.
   Dat is een mooi "volgende stap"-idee voor je spreekbeurt.
 - Andere ideeën: wind, verschillende soorten projectielen, punten per omgevallen blok,
   spelen via internet op twee toestellen.
-- Tips voor een goede foto: lichte muur of laken erachter, camera op hoogte van het fort,
-  goed licht, geen andere houten dingen in beeld.
+- Tips voor een goede foto (staan ook in de app):
+  - een effen blauw of groen laken achter én onder het fort;
+  - ±1 m ver staan en inzoomen, camera op halve hoogte, recht van voren (zo weinig mogelijk perspectief);
+  - geen raam of lamp achter het fort;
+  - één laag dik bouwen;
+  - de leider rechtop en goed zichtbaar, op dezelfde diepte als de voorkant van het fort
+    (staat hij verder naar achteren, dan lijkt hij kleiner en klopt de schaal minder goed).

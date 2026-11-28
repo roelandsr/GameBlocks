@@ -104,7 +104,7 @@ input[type="text"], .names input {
   flex: 1; display: flex; align-items: center; justify-content: center; min-width: 0;
   background: #e9dcc9; border-radius: 14px; border: 2px solid var(--line); padding: 8px;
 }
-#editor-canvas { max-width: 100%; max-height: 100%; touch-action: none; border-radius: 8px; background: #fff; }
+#editor-canvas, #photo-canvas { max-width: 100%; max-height: 100%; touch-action: none; border-radius: 8px; background: #fff; }
 
 /* Spel */
 #screen-game { background: #9fd3f0; height: 100vh; }
@@ -133,10 +133,26 @@ input[type="text"], .names input {
 @media (max-width: 760px) {
   #screen-build.active { height: auto; }
   .build-layout { flex-direction: column-reverse; padding: 8px; }
-  #editor-canvas { max-height: 70vh; }
+  #editor-canvas, #photo-canvas { max-height: 70vh; }
   .panel { width: 100%; }
   .names { grid-template-columns: 1fr; }
   .card { padding: 18px; }
   .hud-player { font-size: .9rem; }
   .hud-turn { font-size: .8rem; }
 }
+
+#photo-canvas { cursor: crosshair; }
+canvas[hidden] { display: none; }
+#edit-controls { display: flex; flex-direction: column; gap: 8px; }
+#edit-controls[hidden], #photo-controls[hidden], .photo-steps[hidden] { display: none; }
+#photo-controls { display: flex; flex-direction: column; gap: 8px; }
+.photo-steps {
+  display: flex; flex-direction: column; gap: 8px; margin-top: 8px;
+  background: #fff3df; border: 2px solid var(--accent); border-radius: 12px; padding: 12px;
+}
+.step-label { margin: 0; font-size: .8rem; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: .05em; }
+.instruction { margin: 0; font-size: 1rem; font-weight: 600; }
+.tips { font-size: .85rem; color: var(--muted); }
+.tips summary { cursor: pointer; font-weight: 600; }
+.tips ul { padding-left: 1.1em; margin: 6px 0 0; }
+button:disabled { opacity: .4; cursor: not-allowed; }

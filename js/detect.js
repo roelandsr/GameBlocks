@@ -2,9 +2,11 @@
  * detect.js — van foto naar digitaal fort
  *
  * Stappen (handig voor de spreekbeurt!):
- *  1. De foto wordt verkleind zodat de computer snel kan rekenen.
+ *  1. De speler snijdt de foto bij rond het fort. Dat stuk wordt verkleind
+ *     zodat de computer snel kan rekenen.
  *  2. Elke pixel krijgt een kleur in HSV (tint, verzadiging, helderheid).
- *     - Kapla-hout is licht oranje-bruin: tint 5°-48°, beetje verzadigd.
+ *     - De speler tikt één keer op een blok: zo leert de computer welke
+ *       kleur het hout op DEZE foto heeft (licht en camera verschillen altijd).
  *     - Lego is fel gekleurd: knalrood, knalgeel of blauw.
  *  3. We houden het grootste stuk "hout" over: dat is het fort.
  *     Het grootste stuk "lego" is de leider.
@@ -12,8 +14,8 @@
  *     van een Kapla-blok). Een blok is dan precies 1 x 3 x 15 hokjes.
  *  5. De computer "legt" van onder naar boven virtuele blokken op de
  *     plaatsen waar hout is (staand of liggend), zoals een puzzel.
- *  6. Omdat we niet weten hoe ver de camera stond, probeert de computer
- *     verschillende rastergroottes en kiest hij degene die het best past.
+ *  6. Het Lego-poppetje is ons ijkpunt: het is altijd ±3,9 cm (5 hokjes) hoog.
+ *     Zo weet de computer hoe groot één hokje op de foto is.
  */
 (function () {
   const GB = (window.GB = window.GB || {});
@@ -59,6 +61,23 @@
     const blue = h >= 190 && h <= 260 && s > 0.35 && v > 0.08;
     const green = h >= 90 && h <= 160 && s > 0.45 && v > 0.15;
     return red || yellow || blue || green;
+  }
+
+  // Hout volgens de kleur die de speler aanduidde (ref = {h, s, v})
+  function isWoodLike(h, s, v, ref, sens) {
+    if (!ref) return isWood(h, s, v, sens);
+    let dh = Math.abs(h - ref.h);
+    if (dh > 180) dh = 360 - dh;
+    const hTol = 6 + sens * 14; // 6° .. 20°
+    const sTol = 0.04 + sens * 0.12;
+    return (
+      s > 0.05 &&
+      dh <= hTol &&
+      s >= ref.s - sTol &&
+      s <= ref.s + sTol * 2.5 && // schaduwkanten zijn vaak iets verzadigder
+      v >= ref.v * (0.7 - sens * 0.35) &&
+      v <= ref.v * (1.3 + sens * 0.4)
+    );
   }
 
   function isWood(h, s, v, sens) {
@@ -124,24 +143,53 @@
   }
 
   /**
-   * Analyseer een foto. Geeft de "hout"-masker, het fort-kader en de leider terug.
+   * Snij de foto bij en verklein ze. crop = {x, y, w, h} in pixels van de originele foto.
    */
-  GB.analyzeImage = function (img, sensitivity = 0.5) {
+  GB.prepareImage = function (img, crop) {
     const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
-    const f = Math.min(1, MAX_DIM / Math.max(iw, ih));
-    const w = Math.max(1, Math.round(iw * f)), h = Math.max(1, Math.round(ih * f));
+    crop = crop || { x: 0, y: 0, w: iw, h: ih };
+    const f = Math.min(1, MAX_DIM / Math.max(crop.w, crop.h));
+    const w = Math.max(1, Math.round(crop.w * f)), h = Math.max(1, Math.round(crop.h * f));
     const cv = document.createElement("canvas");
     cv.width = w; cv.height = h;
     const ctx = cv.getContext("2d", { willReadFrequently: true });
-    ctx.drawImage(img, 0, 0, w, h);
-    const data = ctx.getImageData(0, 0, w, h).data;
-
-    let wood = new Uint8Array(w * h);
-    let lego = new Uint8Array(w * h);
+    ctx.drawImage(img, crop.x, crop.y, crop.w, crop.h, 0, 0, w, h);
+    const data = ctx.getImageData(0, 0, w, h).data; // faalt bij een "onveilige" foto (file://)
+    const hsv = new Float32Array(w * h * 3);
     for (let i = 0, p = 0; i < w * h; i++, p += 4) {
       const [hh, s, v] = rgbToHsv(data[p], data[p + 1], data[p + 2]);
+      hsv[i * 3] = hh; hsv[i * 3 + 1] = s; hsv[i * 3 + 2] = v;
+    }
+    return { img, crop, scale: f, w, h, hsv };
+  };
+
+  /** Lees de houtkleur rond punt (x, y) (in pixels van de verkleinde foto): mediaan van een vierkantje. */
+  GB.sampleWood = function (prep, x, y) {
+    const r = Math.max(2, Math.round(Math.min(prep.w, prep.h) / 80));
+    const H = [], S = [], V = [];
+    for (let yy = Math.round(y) - r; yy <= Math.round(y) + r; yy++)
+      for (let xx = Math.round(x) - r; xx <= Math.round(x) + r; xx++) {
+        if (xx < 0 || yy < 0 || xx >= prep.w || yy >= prep.h) continue;
+        const i = (yy * prep.w + xx) * 3;
+        H.push(prep.hsv[i]); S.push(prep.hsv[i + 1]); V.push(prep.hsv[i + 2]);
+      }
+    const med = (a) => a.sort((p, q) => p - q)[a.length >> 1];
+    return { h: med(H), s: med(S), v: med(V) };
+  };
+
+  /**
+   * Analyseer een (bijgesneden) foto. Geeft het hout-masker, het fort-kader en de leider terug.
+   * opts: { sensitivity, wood: {h,s,v} | null, leaderBox: {x0,y0,x1,y1} | null }
+   */
+  GB.analyzeImage = function (prep, opts = {}) {
+    const sensitivity = opts.sensitivity ?? 0.5;
+    const { w, h, hsv } = prep;
+    let wood = new Uint8Array(w * h);
+    let lego = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      const hh = hsv[i * 3], s = hsv[i * 3 + 1], v = hsv[i * 3 + 2];
       if (isLego(hh, s, v)) lego[i] = 1;
-      else if (isWood(hh, s, v, sensitivity)) wood[i] = 1;
+      else if (isWoodLike(hh, s, v, opts.wood, sensitivity)) wood[i] = 1;
     }
     // ruis wegwerken
     wood = erode(dilate(wood, w, h), w, h); // dichten
@@ -152,14 +200,19 @@
     // --- Leider: grootste lego-gebied ---
     const lc = components(lego, w, h);
     let leader = null;
-    for (const c of lc.comps) {
+    if (opts.leaderBox) {
+      // door de speler aangeduid
+      leader = Object.assign({ area: 1, manual: true }, opts.leaderBox);
+      for (let y = Math.max(0, leader.y0 | 0); y <= Math.min(h - 1, leader.y1); y++)
+        for (let x = Math.max(0, leader.x0 | 0); x <= Math.min(w - 1, leader.x1); x++) wood[y * w + x] = 0;
+    } else for (const c of lc.comps) {
       const bw = c.x1 - c.x0 + 1, bh = c.y1 - c.y0 + 1;
       if (c.area < 40 || bh < bw * 0.9) continue; // poppetje is hoger dan breed
       if (!leader || c.area > leader.area) leader = c;
     }
-    if (leader) {
-      // de 4 extra pixels rand van het samenvoegen er weer af
-      leader = { x0: leader.x0 + 4, y0: leader.y0 + 4, x1: leader.x1 - 4, y1: leader.y1 - 4, area: leader.area };
+    if (leader && !leader.manual) {
+      // de extra rand van het samenvoegen er weer af (min 1 pixel die het weghalen van ruis kostte)
+      leader = { x0: leader.x0 + 3, y0: leader.y0 + 3, x1: leader.x1 - 3, y1: leader.y1 - 3, area: leader.area };
     }
 
     // --- Fort: grootste hout-gebied + stukken die er tegenaan liggen ---
@@ -188,7 +241,7 @@
       bbox.y1 = Math.max(bbox.y1, leader.y1);
     }
 
-    return { w, h, scale: f, mask: fortMask, bbox, leader, sensitivity };
+    return { w, h, scale: prep.scale, crop: prep.crop, mask: fortMask, bbox, leader, sensitivity };
   };
 
   // Fractie hout per rastercel
@@ -293,37 +346,37 @@
    * Bouw een fort uit de analyse, bij een gegeven rastergrootte u (pixels per eenheid).
    * Zonder u zoekt de computer zelf de best passende grootte.
    */
-  GB.buildFort = function (an, u) {
+  GB.buildFort = function (an) {
     if (!an.bbox) return { blocks: [], leader: { x: 4, y: 0 }, u: 10, ox: 0, oy: 0, error: 1 };
-    const ox = an.bbox.x0, oy = an.bbox.y1 + 1;
-    const run = (uu) => {
+    const oy = an.bbox.y1 + 1;
+    const run = (uu, ox) => {
       const grid = cellFractions(an, uu, ox, oy);
       const blocks = decomposeGrid(grid, leaderCellsFor(an, grid, uu, ox, oy));
-      return { blocks, grid, u: uu, error: fitError(grid, blocks) };
+      const error = fitError(grid, blocks);
+      // kleine straf per blok: liever een eenvoudige uitleg
+      return { blocks, grid, u: uu, ox, error, score: error + blocks.length * 0.012 };
     };
-    let res;
-    if (u) res = run(u);
-    else {
-      // automatisch: verschillende schalen proberen
+    // Schaal: het Lego-poppetje is het ijkpunt (5 hokjes hoog). Omdat het poppetje soms
+    // iets verder van de camera staat dan de voorkant van het fort, laten we een klein
+    // beetje speling (-5% .. +8%). Ook schuiven we het raster een fractie van een hokje
+    // opzij, zodat de hokjes mooi op de randen van de blokken vallen.
+    let us;
+    if (an.leader) {
+      const u0 = (an.leader.y1 - an.leader.y0 + 1) / GB.LEADER.h;
+      us = [0.95, 0.98, 1, 1.02, 1.05, 1.08].map((f) => Math.max(1.5, u0 * f));
+    } else {
+      // noodoplossing zonder leider: verschillende schalen proberen
       const bh = an.bbox.y1 - an.bbox.y0 + 1;
-      let lo = bh / 45, hi = bh / 12;
-      if (an.leader) {
-        // een Lego-poppetje is ±5 eenheden hoog (staat vaak iets verder, dus marge)
-        const lu = (an.leader.y1 - an.leader.y0 + 1) / GB.LEADER.h;
-        lo = Math.max(lo, lu * 0.75);
-        hi = Math.min(hi, lu * 1.6);
-        if (lo > hi) { lo = lu * 0.75; hi = lu * 1.6; }
-      }
-      lo = Math.max(lo, 1.5);
-      const steps = 40;
-      for (let k = 0; k <= steps; k++) {
-        const uu = lo + ((hi - lo) * k) / steps;
-        const r = run(uu);
-        // kleine straf per blok: liever een eenvoudige uitleg
-        r.score = r.error + r.blocks.length * 0.012;
+      us = [];
+      for (let k = 0; k <= 30; k++) us.push(Math.max(1.5, bh / 45 + ((bh / 12 - bh / 45) * k) / 30));
+    }
+    let res = null;
+    for (const uu of us)
+      for (const ph of [0, 0.25, 0.5, 0.75]) {
+        const r = run(uu, an.bbox.x0 - ph * uu);
         if (!res || r.score < res.score) res = r;
       }
-    }
+    const ox = res.ox;
     // leider omzetten naar eenheden
     let leader;
     if (an.leader) {

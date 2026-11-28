@@ -43,19 +43,36 @@
         <button id="btn-demo">Zonder foto (voorbeeldfort)</button>
         <button id="btn-clear">Leeg veld</button>
 
+        <details class="tips">
+          <summary>Tips voor een goede foto</summary>
+          <ul>
+            <li>Effen blauw of groen laken achter én onder het fort.</li>
+            <li>Sta ±1 m ver en zoom in; camera op halve hoogte, recht van voren.</li>
+            <li>Geen raam of lamp achter het fort.</li>
+            <li>Bouw één laag dik: wat achter iets anders staat, ziet de camera niet.</li>
+            <li>Zet de leider rechtop en goed zichtbaar.</li>
+          </ul>
+        </details>
+
+        <div id="photo-steps" class="photo-steps" hidden>
+          <p id="photo-step-label" class="step-label"></p>
+          <p id="photo-instruction" class="instruction"></p>
+          <button id="btn-photo-next" class="primary">Volgende ➜</button>
+        </div>
+
         <div id="photo-controls" hidden>
           <h3>2. Herkenning</h3>
           <label class="slider">Gevoeligheid hout
             <input id="sens" type="range" min="0" max="1" step="0.05" value="0.5">
           </label>
-          <label class="slider">Grootte van een blok
-            <input id="unit" type="range" min="2" max="40" step="0.25" value="10">
-          </label>
-          <button id="btn-auto">🔍 Automatisch zoeken</button>
+          <button id="btn-recrop">✂️ Opnieuw uitsnijden</button>
+          <button id="btn-repick">🎯 Hout opnieuw aanduiden</button>
+          <button id="btn-releader">🧍 Leider zelf aanduiden</button>
           <label class="check"><input id="show-photo" type="checkbox" checked> Toon foto</label>
           <label class="check"><input id="show-mask" type="checkbox"> Toon wat de computer ziet</label>
         </div>
 
+        <div id="edit-controls">
         <h3>3. Aanpassen</h3>
         <div class="tools" id="tools"></div>
         <div class="row">
@@ -65,9 +82,11 @@
         <p class="hint">Sleep blokken of de leider om ze te verplaatsen. Kies een bloktype en klik
           op een lege plek om een blok toe te voegen.</p>
         <p id="build-status" class="status"></p>
+        </div>
       </aside>
       <div class="canvas-wrap">
         <canvas id="editor-canvas" width="900" height="640"></canvas>
+        <canvas id="photo-canvas" width="900" height="640" hidden></canvas>
       </div>
     </div>
   </section>
@@ -97,6 +116,7 @@
   <script src="lib/matter.min.js"></script>
   <script src="js/draw.js"></script>
   <script src="js/detect.js"></script>
+  <script src="js/phototool.js"></script>
   <script src="js/editor.js"></script>
   <script src="js/game.js"></script>
   <script src="js/main.js"></script>
