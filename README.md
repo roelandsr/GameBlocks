@@ -64,7 +64,14 @@ ook als de foto niet perfect is.
 - Beide forten krijgen dezelfde schaal, zodat niemand een voordeel heeft.
 - Sleep de steen in de katapult naar achteren. Hoe verder, hoe harder. De witte puntjes tonen
   het begin van de baan.
-- Het spel stopt zodra een steen een leider raakt.
+- De kogel is een kleine knikker (± 1,2 cm). Hij **doorboort** blokken in plaats van ze weg te duwen:
+  - Per stukje hout dat hij doorboort, verliest hij snelheid. Een blok in de lengte doorboren is
+    dus veel moeilijker dan door de dunne kant. Dikke muren beschermen je leider beter.
+  - Gaat hij erdoor, dan breekt het blok. Is hij te traag, dan blijft hij in het blok steken.
+- **Geen puinhoop:** aan het einde van elke beurt verdwijnen blokken die omgevallen
+  (meer dan ±20° gekanteld) of naar beneden gevallen zijn. Zo raakt de leider nooit bedolven.
+  De instellingen `PIERCE_COST`, `DEBRIS_ANGLE` en `DEBRIS_DROP` staan bovenaan `js/game.js`.
+- Het spel stopt zodra de kogel een leider raakt.
 
 ## Bestanden
 

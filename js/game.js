@@ -1,13 +1,21 @@
 /* game.js — het katapultspel met echte natuurkunde (Matter.js) */
 (function () {
   const GB = (window.GB = window.GB || {});
-  const { Engine, Bodies, Body, Composite, Events } = Matter;
+  const { Engine, Bodies, Body, Composite, Events, Query } = Matter;
 
   const W = 1600, H = 900, GROUND = 830;
   const STEP = 1000 / 60;
   const GRAVITY_PER_STEP = 0.001 * STEP * STEP; // zo rekent Matter.js de zwaartekracht per stap
   const MAX_PULL = 150;
   const POWER = 0.155;
+
+  // Doorboren: per eenheid hout (0,78 cm) die de kogel doorboort, verliest hij zoveel snelheid.
+  // Hoger = sterkere forten.
+  const PIERCE_COST = 1.4;
+  // Puin: een blok dat meer dan ~20° gekanteld is of meer dan 0,8 eenheid gezakt is,
+  // verdwijnt aan het einde van de beurt. Zo wordt het geen hoop puin op de grond.
+  const DEBRIS_ANGLE = 0.35;
+  const DEBRIS_DROP = 0.8;
 
   class Game {
     /**
@@ -35,7 +43,6 @@
       this.world = this.engine.world;
       this.buildWorld();
 
-      Events.on(this.engine, "collisionStart", (ev) => this.onCollision(ev));
       this.bindInput();
       this.last = performance.now();
       this.acc = 0;
@@ -94,7 +101,7 @@
         const ax = p === 0 ? Math.max(520, fortInner + 110) : Math.min(W - 520, fortInner - 110);
         this.anchors.push({ x: ax, y: GROUND - 125 });
       });
-      this.projR = Math.max(10, 2 * up);
+      this.projR = Math.max(5, 0.75 * up); // knikker van ±1,2 cm
     }
 
     bindInput() {
@@ -146,11 +153,11 @@
       const proj = Bodies.circle(a.x, a.y, this.projR, {
         label: "projectile",
         density: 0.006,
-        restitution: 0.25,
-        friction: 0.4,
         frictionAir: 0,
+        collisionFilter: { mask: 0 }, // botst nergens tegen: we rekenen het doorboren zelf uit
       });
-      proj.gb = { owner: this.turn };
+      proj.gb = { owner: this.turn, prev: { x: a.x, y: a.y }, stuck: false };
+      this.pierced = new Set();
       Composite.add(this.world, proj);
       Body.setVelocity(proj, { x: vx, y: vy });
       this.projectile = proj;
@@ -161,23 +168,117 @@
       this.updateHud();
     }
 
-    onCollision(ev) {
-      if (this.winner !== null) return;
-      for (const pair of ev.pairs) {
-        const { bodyA: a, bodyB: b } = pair;
-        const proj = a.label === "projectile" ? a : b.label === "projectile" ? b : null;
-        const leader = a.label === "leader" ? a : b.label === "leader" ? b : null;
-        if (proj && leader) {
-          const loser = leader.gb.player;
-          this.hitLeader = loser;
-          this.winner = 1 - loser;
-          this.state = "over";
-          this.timer = 110;
-          this.burst(leader.position.x, leader.position.y);
-          this.updateHud();
+    /**
+     * Doorboren: we trekken een lijn van de vorige naar de huidige positie van de kogel
+     * en kijken welke blokken (of leiders) erop liggen. Zo mist de kogel nooit iets,
+     * ook niet als hij heel snel gaat.
+     */
+    pierce() {
+      const pr = this.projectile;
+      if (!pr || pr.gb.stuck) return;
+      const a = pr.gb.prev, b = { x: pr.position.x, y: pr.position.y };
+      pr.gb.prev = b;
+      const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
+      if (len < 0.5) return;
+      const cands = Composite.allBodies(this.world).filter(
+        (x) => (x.label === "block" || x.label === "leader") && !this.pierced.has(x)
+      );
+      if (!cands.length) return;
+      const hits = Query.ray(cands, a, b, this.projR * 2)
+        .map((c) => (cands.includes(c.bodyA) ? c.bodyA : c.bodyB))
+        .filter((x, i, arr) => cands.includes(x) && arr.indexOf(x) === i)
+        // in volgorde langs de baan
+        .map((body) => ({ body, t: ((body.position.x - a.x) * dx + (body.position.y - a.y) * dy) / (len * len) }))
+        .sort((p, q) => p.t - q.t);
+
+      for (const { body, t } of hits) {
+        this.pierced.add(body);
+        if (body.label === "leader") {
+          this.leaderHit(body);
           return;
         }
+        // dikte van het hout langs de baan van de kogel (in eenheden)
+        const v = pr.velocity, sp = Math.hypot(v.x, v.y) || 1;
+        const c = Math.cos(-body.angle), s = Math.sin(-body.angle);
+        const lx = Math.abs((v.x * c - v.y * s) / sp), ly = Math.abs((v.x * s + v.y * c) / sp);
+        const thick = Math.min(lx > 1e-3 ? body.gb.w / lx : Infinity, ly > 1e-3 ? body.gb.h / ly : Infinity) / this.up;
+        const newSp = sp - thick * PIERCE_COST;
+        if (newSp <= 0.5) {
+          // niet sterk genoeg: de kogel blijft in het blok steken en geeft het een duw
+          const k = Math.min(1, (pr.mass / body.mass) * 0.4);
+          Body.setVelocity(body, { x: body.velocity.x + v.x * k, y: body.velocity.y + v.y * k });
+          const tt = Math.max(0, Math.min(1, t));
+          Body.setPosition(pr, { x: a.x + dx * tt, y: a.y + dy * tt });
+          Body.setVelocity(pr, { x: 0, y: 0 });
+          Body.setStatic(pr, true);
+          pr.gb.stuck = true;
+          return;
+        }
+        this.breakBlock(body, v); // doorboord: het blok breekt
+        Body.setVelocity(pr, { x: (v.x * newSp) / sp, y: (v.y * newSp) / sp });
       }
+    }
+
+    leaderHit(leader) {
+      if (this.winner !== null) return;
+      const loser = leader.gb.player;
+      this.hitLeader = loser;
+      this.winner = 1 - loser;
+      this.state = "over";
+      this.timer = 110;
+      this.burst(leader.position.x, leader.position.y);
+      Body.setVelocity(leader, { x: this.projectile.velocity.x * 0.3, y: -4 });
+      Body.setAngularVelocity(leader, Math.sign(this.projectile.velocity.x) * 0.15);
+      this.updateHud();
+    }
+
+    breakBlock(body, dir) {
+      Composite.remove(this.world, body);
+      this.splinters(body, dir || { x: 0, y: 0 }, 1);
+    }
+
+    splinters(body, dir, amount) {
+      const n = Math.min(40, Math.round(((body.gb.w * body.gb.h) / (this.up * this.up)) * 0.8 * amount) + 6);
+      const ca = Math.cos(body.angle), sa = Math.sin(body.angle);
+      for (let i = 0; i < n; i++) {
+        const u = (Math.random() - 0.5) * body.gb.w, w = (Math.random() - 0.5) * body.gb.h;
+        this.particles.push({
+          x: body.position.x + u * ca - w * sa,
+          y: body.position.y + u * sa + w * ca,
+          vx: dir.x * 0.25 + (Math.random() - 0.5) * 4,
+          vy: dir.y * 0.25 + (Math.random() - 0.5) * 4 - 1.5,
+          life: 30 + Math.random() * 30,
+          size: 2 + Math.random() * 4,
+          color: ["#d9b48a", "#c49567", "#e8cba5", "#a77b4f"][i % 4],
+        });
+      }
+    }
+
+    /** Onthoud hoe elk blok staat, om later puin te herkennen. */
+    rememberBlocks() {
+      for (const b of Composite.allBodies(this.world))
+        if (b.label === "block") b.gb.start = { y: b.position.y, angle: b.angle };
+    }
+
+    /** Verwijder blokken die omgevallen of naar beneden gevallen zijn. Geeft het aantal terug. */
+    clearDebris() {
+      let n = 0;
+      for (const b of Composite.allBodies(this.world)) {
+        if (b.label !== "block" || !b.gb.start) continue;
+        const tilted = Math.abs(b.angle - b.gb.start.angle) > DEBRIS_ANGLE;
+        const dropped = b.position.y - b.gb.start.y > DEBRIS_DROP * this.up;
+        const gone = b.position.y > H + 100 || b.position.x < -200 || b.position.x > W + 200;
+        if (tilted || dropped || gone) {
+          Composite.remove(this.world, b);
+          this.splinters(b, { x: 0, y: -2 }, 0.5);
+          n++;
+        }
+      }
+      return n;
+    }
+
+    worldCalm() {
+      return Composite.allBodies(this.world).every((b) => b.isStatic || b.label === "projectile" || b.speed < 0.4);
     }
 
     burst(x, y) {
@@ -192,28 +293,50 @@
 
     tick() {
       Engine.update(this.engine, STEP);
+      if (this.state === "flying") this.pierce();
       // deeltjes
       for (const p of this.particles) { p.x += p.vx; p.y += p.vy; p.vy += 0.25; p.life--; }
       this.particles = this.particles.filter((p) => p.life > 0);
 
       if (this.state === "settle") {
-        if (--this.timer <= 0) { this.state = "aim"; this.updateHud(); }
+        if (--this.timer <= 0) {
+          this.rememberBlocks();
+          this.state = "aim";
+          this.updateHud();
+        }
       } else if (this.state === "flying") {
         const pr = this.projectile;
         this.flightFrames++;
-        if (pr.speed < 0.3) this.slowFrames++; else this.slowFrames = 0;
         const out = pr.position.x < -150 || pr.position.x > W + 150 || pr.position.y > H + 150;
-        if (out || this.slowFrames > 40 || this.flightFrames > 60 * 8) {
+        if (!pr.gb.stuck && pr.position.y + this.projR >= GROUND) {
+          // in de grond geslagen
+          Body.setPosition(pr, { x: pr.position.x, y: GROUND - this.projR * 0.4 });
+          Body.setStatic(pr, true);
+          pr.gb.stuck = true;
+        }
+        if (this.state === "flying" && (out || pr.gb.stuck || this.flightFrames > 60 * 8)) {
           this.state = "wait";
-          this.timer = 45;
+          this.timer = 40; // minimaal even wachten
+          this.waitFrames = 0;
+          this.cleanRounds = 0;
         }
       } else if (this.state === "wait") {
-        if (--this.timer <= 0) {
-          if (this.projectile) Composite.remove(this.world, this.projectile);
-          this.projectile = null;
-          this.turn = 1 - this.turn;
-          this.state = "aim";
-          this.updateHud();
+        this.waitFrames++;
+        if (--this.timer <= 0 && (this.worldCalm() || this.waitFrames > 60 * 5)) {
+          // puin opruimen; daarna opnieuw wachten tot alles stil staat (er kan iets bijvallen)
+          const removed = this.cleanRounds < 4 ? this.clearDebris() : 0;
+          this.cleanRounds++;
+          if (removed > 0) {
+            this.timer = 30;
+            this.waitFrames = 0;
+          } else {
+            if (this.projectile) Composite.remove(this.world, this.projectile);
+            this.projectile = null;
+            this.rememberBlocks();
+            this.turn = 1 - this.turn;
+            this.state = "aim";
+            this.updateHud();
+          }
         }
       } else if (this.state === "over") {
         if (this.timer > 0 && --this.timer === 0 && this.hooks.onWin) this.hooks.onWin(this.winner, this.shots);
@@ -289,7 +412,8 @@
       for (const p of this.particles) {
         ctx.globalAlpha = Math.min(1, p.life / 30);
         ctx.fillStyle = p.color;
-        ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
+        const sz = p.size || 6;
+        ctx.fillRect(p.x - sz / 2, p.y - sz / 2, sz, sz);
       }
       ctx.globalAlpha = 1;
 
