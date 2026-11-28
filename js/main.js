@@ -175,7 +175,7 @@
     const f = e.target.files[0];
     if (f) loadImage(URL.createObjectURL(f));
   };
-  $("btn-sample-photo").onclick = () => loadImage("assets/voorbeeld-fort.webp");
+  $("btn-sample-photo").onclick = () => loadImage("assets/voorbeeld-fort-groen.webp");
   $("btn-demo").onclick = () => {
     ph = null;
     setPhase("edit");

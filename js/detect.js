@@ -14,7 +14,7 @@
  *     van een Kapla-blok). Een blok is dan precies 1 x 3 x 15 hokjes.
  *  5. De computer "legt" van onder naar boven virtuele blokken op de
  *     plaatsen waar hout is (staand of liggend), zoals een puzzel.
- *  6. Het Lego-poppetje is ons ijkpunt: het is altijd ±3,9 cm (5 hokjes) hoog.
+ *  6. Het Lego-poppetje is ons ijkpunt: het is altijd ±4 cm (±5 hokjes) hoog.
  *     Zo weet de computer hoe groot één hokje op de foto is.
  */
 (function () {
@@ -38,6 +38,8 @@
 
   // Leider (Lego-poppetje ≈ 1,6 cm breed, 3,9 cm hoog)
   GB.LEADER = { w: 2, h: 5 };
+  // Voor het ijken: een Lego-poppetje (met nopje op het hoofd) is ±4,0 cm hoog
+  GB.LEADER_CM = 4.0;
 
   const MAX_DIM = 360; // analyse-resolutie
 
@@ -55,12 +57,13 @@
     return [h, max === 0 ? 0 : d / max, max];
   }
 
-  function isLego(h, s, v) {
-    const red = (h < 12 || h > 335) && s > 0.55 && v > 0.18;
-    const yellow = h >= 25 && h <= 65 && s > 0.62 && v > 0.35;
-    const blue = h >= 190 && h <= 260 && s > 0.35 && v > 0.08;
-    const green = h >= 90 && h <= 160 && s > 0.45 && v > 0.15;
-    return red || yellow || blue || green;
+  // Lego-kleur van een pixel: 0 = geen, 1 = rood, 2 = geel, 3 = blauw, 4 = groen
+  function legoColor(h, s, v) {
+    if ((h < 12 || h > 335) && s > 0.55 && v > 0.18) return 1;
+    if (h >= 25 && h <= 65 && s > 0.62 && v > 0.35) return 2;
+    if (h >= 190 && h <= 260 && s > 0.35 && v > 0.08) return 3;
+    if (h >= 90 && h <= 160 && s > 0.45 && v > 0.15) return 4;
+    return 0;
   }
 
   // Hout volgens de kleur die de speler aanduidde (ref = {h, s, v})
@@ -186,10 +189,20 @@
     const { w, h, hsv } = prep;
     let wood = new Uint8Array(w * h);
     let lego = new Uint8Array(w * h);
+    const col = new Uint8Array(w * h);
+    const count = [0, 0, 0, 0, 0];
     for (let i = 0; i < w * h; i++) {
-      const hh = hsv[i * 3], s = hsv[i * 3 + 1], v = hsv[i * 3 + 2];
-      if (isLego(hh, s, v)) lego[i] = 1;
-      else if (isWoodLike(hh, s, v, opts.wood, sensitivity)) wood[i] = 1;
+      const c = legoColor(hsv[i * 3], hsv[i * 3 + 1], hsv[i * 3 + 2]);
+      col[i] = c;
+      count[c]++;
+    }
+    // Een Lego-kleur die een groot deel van de foto vult, is achtergrond (bv. een groene
+    // Lego-plaat of een blauw laken), geen poppetje.
+    const isBackground = count.map((n, c) => c > 0 && n > w * h * 0.12);
+    for (let i = 0; i < w * h; i++) {
+      const c = col[i];
+      if (c && !isBackground[c]) lego[i] = 1;
+      else if (!c && isWoodLike(hsv[i * 3], hsv[i * 3 + 1], hsv[i * 3 + 2], opts.wood, sensitivity)) wood[i] = 1;
     }
     // ruis wegwerken
     wood = erode(dilate(wood, w, h), w, h); // dichten
@@ -205,10 +218,20 @@
       leader = Object.assign({ area: 1, manual: true }, opts.leaderBox);
       for (let y = Math.max(0, leader.y0 | 0); y <= Math.min(h - 1, leader.y1); y++)
         for (let x = Math.max(0, leader.x0 | 0); x <= Math.min(w - 1, leader.x1); x++) wood[y * w + x] = 0;
-    } else for (const c of lc.comps) {
-      const bw = c.x1 - c.x0 + 1, bh = c.y1 - c.y0 + 1;
-      if (c.area < 40 || bh < bw * 0.9) continue; // poppetje is hoger dan breed
-      if (!leader || c.area > leader.area) leader = c;
+    } else {
+      // tel per gebied de gele pixels (het typische hoofd van een Lego-poppetje)
+      const yellow = new Int32Array(lc.comps.length);
+      for (let i = 0; i < w * h; i++) if (col[i] === 2 && lc.label[i] >= 0) yellow[lc.label[i]]++;
+      let best = -1;
+      for (const c of lc.comps) {
+        const bw = c.x1 - c.x0 + 1, bh = c.y1 - c.y0 + 1;
+        if (c.area < 40 || bh < bw * 0.9) continue; // poppetje is hoger dan breed
+        if (c.area > w * h * 0.15 || bh > h * 0.8) continue; // veel te groot
+        const borders = (c.x0 <= 0) + (c.y0 <= 0) + (c.x1 >= w - 1) + (c.y1 >= h - 1);
+        if (borders >= 2) continue; // loopt tot in de hoeken: achtergrond
+        const score = c.area * (yellow[c.id] > 10 ? 3 : 1);
+        if (score > best) { best = score; leader = c; }
+      }
     }
     if (leader && !leader.manual) {
       // de extra rand van het samenvoegen er weer af (min 1 pixel die het weghalen van ruis kostte)
@@ -362,7 +385,7 @@
     // opzij, zodat de hokjes mooi op de randen van de blokken vallen.
     let us;
     if (an.leader) {
-      const u0 = (an.leader.y1 - an.leader.y0 + 1) / GB.LEADER.h;
+      const u0 = (an.leader.y1 - an.leader.y0 + 1) / (GB.LEADER_CM / GB.UNIT_CM);
       us = [0.95, 0.98, 1, 1.02, 1.05, 1.08].map((f) => Math.max(1.5, u0 * f));
     } else {
       // noodoplossing zonder leider: verschillende schalen proberen

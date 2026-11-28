@@ -41,7 +41,9 @@ Zie `js/detect.js`. In het kort:
    heeft. Licht en camera zijn immers altijd anders. Pixels die op die kleur lijken, zijn hout.
    Met de schuifregelaar "Gevoeligheid" kies je hoe streng hij is.
 3. **Leider vinden.** Lego is fel gekleurd (rood, geel, blauw, groen). Het grootste felgekleurde
-   stuk is de leider. Vindt de computer hem niet, dan sleept de speler er een kader rond.
+   stuk (liefst met een geel hoofd) is de leider. Een Lego-kleur die een groot deel van de foto
+   vult, is achtergrond: een groene Lego-plaat erachter wordt dus niet als poppetje gezien.
+   Vindt de computer de leider niet, dan sleept de speler er een kader rond.
 4. **Ruis weghalen.** Kleine gaatjes worden opgevuld en losse puntjes weggegooid
    (*morfologische bewerkingen*). Het grootste stuk hout is het fort.
 5. **IJkpunt: het Lego-poppetje.** Een poppetje is altijd ±3,9 cm hoog. We leggen een raster
@@ -86,7 +88,8 @@ ook als de foto niet perfect is.
 | `js/game.js` | Het katapultspel met natuurkunde |
 | `js/draw.js` | Tekenen van houten blokken en Lego-leiders |
 | `js/main.js` | Verbindt alles: schermen en beurten |
-| `assets/voorbeeld-fort.webp` | Voorbeeldfoto |
+| `assets/voorbeeld-fort-groen.webp` | Voorbeeldfoto (groene achtergrond) |
+| `assets/voorbeeld-fort.webp` | Eerste testfoto (moeilijke achtergrond) |
 
 ## Grenzen en ideeën voor later
 
