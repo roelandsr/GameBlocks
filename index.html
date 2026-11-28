@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blokkenfort</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- 1. Startscherm -->
+  <section id="screen-start" class="screen active">
+    <div class="card start-card">
+      <h1>🏰 Blokkenfort</h1>
+      <p class="lead">Bouw een fort met houten blokken, zet je Lego-leider erin, neem een foto
+        en schiet het fort van je tegenstander omver!</p>
+      <ol class="steps">
+        <li>Bouw thuis een fort met houten plankjes (11,7 × 2,34 × 0,78 cm).</li>
+        <li>Zet een Lego-poppetje in je fort: dat is je <b>leider</b>.</li>
+        <li>Neem een foto recht van voren, tegen een lichte, egale achtergrond.</li>
+        <li>Om beurten schiet je met de katapult. Wie eerst de leider van de ander raakt, wint!</li>
+      </ol>
+      <div class="names">
+        <label><span class="dot p1"></span> Speler 1 <input id="name1" value="Speler 1" maxlength="16"></label>
+        <label><span class="dot p2"></span> Speler 2 <input id="name2" value="Speler 2" maxlength="16"></label>
+      </div>
+      <button id="btn-start" class="big">Start</button>
+    </div>
+  </section>
+
+  <!-- 2. Fort bouwen (per speler) -->
+  <section id="screen-build" class="screen">
+    <header class="bar">
+      <h2 id="build-title">Speler 1: maak je fort</h2>
+      <button id="btn-build-done" class="primary">Klaar ✔</button>
+    </header>
+    <div class="build-layout">
+      <aside class="panel">
+        <h3>1. Foto</h3>
+        <label class="button file">📷 Foto nemen of kiezen
+          <input id="photo-input" type="file" accept="image/*" capture="environment" hidden>
+        </label>
+        <button id="btn-sample-photo">Voorbeeldfoto gebruiken</button>
+        <button id="btn-demo">Zonder foto (voorbeeldfort)</button>
+        <button id="btn-clear">Leeg veld</button>
+
+        <div id="photo-controls" hidden>
+          <h3>2. Herkenning</h3>
+          <label class="slider">Gevoeligheid hout
+            <input id="sens" type="range" min="0" max="1" step="0.05" value="0.5">
+          </label>
+          <label class="slider">Grootte van een blok
+            <input id="unit" type="range" min="2" max="40" step="0.25" value="10">
+          </label>
+          <button id="btn-auto">🔍 Automatisch zoeken</button>
+          <label class="check"><input id="show-photo" type="checkbox" checked> Toon foto</label>
+          <label class="check"><input id="show-mask" type="checkbox"> Toon wat de computer ziet</label>
+        </div>
+
+        <h3>3. Aanpassen</h3>
+        <div class="tools" id="tools"></div>
+        <div class="row">
+          <button id="btn-rotate" title="R">↻ Draai</button>
+          <button id="btn-delete" title="Delete">🗑 Wis</button>
+        </div>
+        <p class="hint">Sleep blokken of de leider om ze te verplaatsen. Kies een bloktype en klik
+          op een lege plek om een blok toe te voegen.</p>
+        <p id="build-status" class="status"></p>
+      </aside>
+      <div class="canvas-wrap">
+        <canvas id="editor-canvas" width="900" height="640"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Spel -->
+  <section id="screen-game" class="screen">
+    <div class="hud">
+      <div id="hud-p1" class="hud-player p1"></div>
+      <div id="hud-turn" class="hud-turn"></div>
+      <div id="hud-p2" class="hud-player p2"></div>
+    </div>
+    <div class="game-wrap">
+      <canvas id="game-canvas" width="1600" height="900"></canvas>
+    </div>
+    <div id="win-overlay" class="overlay" hidden>
+      <div class="card">
+        <h1 id="win-title">Speler 1 wint!</h1>
+        <p id="win-text"></p>
+        <div class="row center">
+          <button id="btn-replay" class="primary big">Nog eens</button>
+          <button id="btn-new" class="big">Nieuwe forten</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script src="lib/matter.min.js"></script>
+  <script src="js/draw.js"></script>
+  <script src="js/detect.js"></script>
+  <script src="js/editor.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
